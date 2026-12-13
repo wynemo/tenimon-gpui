@@ -486,7 +486,13 @@ impl WindowsWindowInner {
         button: MouseButton,
         lparam: LPARAM,
     ) -> Option<isize> {
-        unsafe { SetCapture(handle) };
+        // Return keyboard input from a native WebView2 child to the GPUI window.
+        unsafe {
+            if GetFocus() != handle {
+                let _ = SetFocus(Some(handle));
+            }
+            SetCapture(handle);
+        }
 
         let Some(mut func) = self.state.callbacks.input.take() else {
             return Some(1);
