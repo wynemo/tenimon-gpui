@@ -2828,6 +2828,21 @@ pub(crate) unsafe fn native_cursor(style: CursorStyle) -> *mut AnyObject {
     // SAFETY: Each selector is an `NSCursor` class method returning a cursor.
     unsafe {
         match style {
+            CursorStyle::None => {
+                // AppKit restores a hidden cursor on movement. Keep a transparent
+                // cursor alive on the UI thread for the lifetime of the cursor rect.
+                thread_local! {
+                    static EMPTY: Retained<AnyObject> = unsafe {
+                        let image: Retained<AnyObject> = msg_send![class!(NSImage), new];
+                        let _: () = msg_send![&*image, setSize: NSSize::new(1., 1.)];
+                        let _: () = msg_send![&*image, lockFocus];
+                        let _: () = msg_send![&*image, unlockFocus];
+                        let cursor: objc2::rc::Allocated<AnyObject> = msg_send![class!(NSCursor), alloc];
+                        msg_send![cursor, initWithImage: &*image, hotSpot: NSPoint::new(0., 0.)]
+                    };
+                }
+                EMPTY.with(|cursor| Retained::as_ptr(cursor).cast_mut())
+            }
             CursorStyle::Arrow => msg_send![class!(NSCursor), arrowCursor],
             CursorStyle::IBeam => msg_send![class!(NSCursor), IBeamCursor],
             CursorStyle::Crosshair => msg_send![class!(NSCursor), crosshairCursor],
